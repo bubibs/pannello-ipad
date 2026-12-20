@@ -595,7 +595,7 @@
       /* Banner aggiornamento: controlla version.json ogni 5 minuti.
          Mai ricaricare da solo: ricarica solo se Fabio tocca il banner.
          A ogni futuro aggiornamento bumpare VERSIONE_PANNELLO e version.json. */
-      var VERSIONE_PANNELLO = "2026-12-20-6";
+      var VERSIONE_PANNELLO = "2026-12-20-7";
       var nuovaVersione = null;
 
       function controllaVersione() {
@@ -684,7 +684,9 @@
 
       aggiornaOrologio();
       setInterval(aggiornaOrologio, 1000);
-      setInterval(controllaVersione, 5 * 60 * 1000);
+      controllaVersione();
+      setTimeout(controllaVersione, 15 * 1000);
+      setInterval(controllaVersione, 2 * 60 * 1000);
       caricaMessaggi();
       setInterval(caricaMessaggi, 5 * 60 * 1000);
     
