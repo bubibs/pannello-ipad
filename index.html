@@ -85,13 +85,14 @@
         text-shadow: 0 1px 10px rgba(0,0,0,0.8);
       }
       .orologio {
-        font-size: 17vw; line-height: 1; font-weight: 200;
-        letter-spacing: 1px; margin: 0;
+        font-family: "Courier New", Courier, monospace;
+        font-size: 16vw; line-height: 1; font-weight: 700; color: #ffffff;
+        letter-spacing: 2px; margin: 0;
         text-shadow: 0 2px 26px rgba(0,0,0,0.75);
         font-variant-numeric: tabular-nums;
       }
       .orologio .secondi {
-        font-size: 4.2vw; color: #f5c86b; font-weight: 300;
+        font-size: 4.2vw; color: #f5c86b; font-weight: 700;
         margin-left: 10px;
       }
       .data {
@@ -594,7 +595,7 @@
       /* Banner aggiornamento: controlla version.json ogni 5 minuti.
          Mai ricaricare da solo: ricarica solo se Fabio tocca il banner.
          A ogni futuro aggiornamento bumpare VERSIONE_PANNELLO e version.json. */
-      var VERSIONE_PANNELLO = "2026-12-20-5";
+      var VERSIONE_PANNELLO = "2026-12-20-6";
       var nuovaVersione = null;
 
       function controllaVersione() {
