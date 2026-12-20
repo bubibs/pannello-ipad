@@ -594,7 +594,7 @@
       /* Banner aggiornamento: controlla version.json ogni 5 minuti.
          Mai ricaricare da solo: ricarica solo se Fabio tocca il banner.
          A ogni futuro aggiornamento bumpare VERSIONE_PANNELLO e version.json. */
-      var VERSIONE_PANNELLO = "2026-12-20-4";
+      var VERSIONE_PANNELLO = "2026-12-20-5";
       var nuovaVersione = null;
 
       function controllaVersione() {
@@ -622,8 +622,9 @@
         }
       };
 
-      /* Promemoria da messaggi.json: solo messaggi dettati da Fabio in chat,
-         mai automatici. Dex aggiorna solo messaggi.json su sua richiesta. */
+      /* Promemoria: solo messaggi dettati da Fabio in chat, mai automatici.
+         Dex li aggiorna sul Worker Cloudflare senza approvazioni GitHub;
+         se il Worker non risponde, fallback a messaggi.json nel repo. */
       function escapeHtml(testo) {
         return String(testo).replace(/&/g, "&amp;").replace(/</g, "&lt;")
           .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -640,12 +641,18 @@
         return new Date().getTime() > limite.getTime();
       }
 
-      function caricaMessaggi() {
+      function caricaMessaggi() { caricaDa("https://pannello-messaggi.bubibs.workers.dev/?t=" + new Date().getTime(), true); }
+
+      function caricaDa(url, conFallback) {
         var xhr = new XMLHttpRequest();
-        xhr.open("GET", "messaggi.json?t=" + new Date().getTime(), true);
+        xhr.open("GET", url, true);
         xhr.timeout = 10000;
         xhr.onreadystatechange = function () {
-          if (xhr.readyState !== 4 || xhr.status !== 200) { return; }
+          if (xhr.readyState !== 4) { return; }
+          if (xhr.status !== 200) {
+            if (conFallback) { caricaDa("messaggi.json?t=" + new Date().getTime(), false); }
+            return;
+          }
           var box = document.getElementById("promemoria");
           try {
             var dati = JSON.parse(xhr.responseText);
@@ -667,7 +674,9 @@
               box.innerHTML = "";
               box.className = "promemoria";
             }
-          } catch (e) { /* messaggi.json non valido: nessun riquadro */ }
+          } catch (e) {
+            if (conFallback) { caricaDa("messaggi.json?t=" + new Date().getTime(), false); }
+          }
         };
         xhr.send();
       }
