@@ -181,11 +181,31 @@
         .data { font-size: 20px; }
         .meteo-temp { font-size: 38px; }
       }
+      .banner-aggiornamento {
+        display: none; position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+        background: #f5c86b; color: #0f172a; text-align: center;
+        font-size: 17px; font-weight: bold; padding: 14px 16px; cursor: pointer;
+      }
+      .banner-aggiornamento.visibile { display: block; }
+      .promemoria {
+        display: none; max-width: 720px; margin: 0 auto 18px; padding: 14px 22px;
+        background: rgba(15,23,42,0.72); border: 1px solid rgba(245,200,107,0.65);
+        border-radius: 16px; text-align: center;
+      }
+      .promemoria.visibile { display: block; }
+      .promemoria-titolo {
+        margin: 0 0 6px; color: #f5c86b; font-size: 15px; font-weight: bold;
+        letter-spacing: 2px; text-transform: uppercase;
+      }
+      .promemoria ul { margin: 0; padding: 0; list-style: none; }
+      .promemoria li { color: #ffffff; font-size: 21px; line-height: 1.35; padding: 3px 0; }
     </style>
   </head>
   <body>
     <div class="sfondo" role="img" aria-label="Il Castello di Brescia illuminato al crepuscolo"></div>
     <div class="velo"></div>
+
+    <div class="banner-aggiornamento" id="bannerAggiornamento">Nuova versione disponibile &middot; Tocca per aggiornare</div>
 
     <div class="pagina">
       <div class="testata">
@@ -198,6 +218,8 @@
         <p class="orologio"><span id="ora">--:--</span><span class="secondi" id="secondi">--</span></p>
         <p class="data" id="data">Caricamento…</p>
       </div>
+
+      <div class="promemoria" id="promemoria"></div>
 
       <div class="meteo" id="meteo"></div>
     </div>
@@ -381,8 +403,92 @@
         document.getElementById("aiuto").className = "aiuto";
       };
 
+      /* Banner aggiornamento: controlla version.json ogni 5 minuti.
+         Mai ricaricare da solo: ricarica solo se Fabio tocca il banner.
+         A ogni futuro aggiornamento bumpare VERSIONE_PANNELLO e version.json. */
+      var VERSIONE_PANNELLO = "2026-12-20-1";
+      var nuovaVersione = null;
+
+      function controllaVersione() {
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", "version.json?t=" + new Date().getTime(), true);
+        xhr.timeout = 10000;
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState !== 4 || xhr.status !== 200) { return; }
+          try {
+            var dati = JSON.parse(xhr.responseText);
+            if (dati && dati.v && dati.v !== VERSIONE_PANNELLO) {
+              nuovaVersione = dati.v;
+              document.getElementById("bannerAggiornamento").className =
+                "banner-aggiornamento visibile";
+            }
+          } catch (e) { /* version.json non valido: nessun banner */ }
+        };
+        xhr.send();
+      }
+
+      document.getElementById("bannerAggiornamento").onclick = function () {
+        if (nuovaVersione) {
+          window.location.href = window.location.pathname +
+            "?v=" + encodeURIComponent(nuovaVersione);
+        }
+      };
+
+      /* Promemoria da messaggi.json: solo messaggi dettati da Fabio in chat,
+         mai automatici. Dex aggiorna solo messaggi.json su sua richiesta. */
+      function escapeHtml(testo) {
+        return String(testo).replace(/&/g, "&amp;").replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+      }
+
+      function scadenzaPassata(scadenza) {
+        if (!scadenza) { return false; }
+        var parti = String(scadenza).split("T");
+        var data = parti[0].split("-");
+        if (data.length !== 3) { return false; }
+        var ora = parti[1] ? parti[1].split(":") : ["23", "59"];
+        var limite = new Date(parseInt(data[0], 10), parseInt(data[1], 10) - 1,
+          parseInt(data[2], 10), parseInt(ora[0], 10) || 0, parseInt(ora[1], 10) || 0);
+        return new Date().getTime() > limite.getTime();
+      }
+
+      function caricaMessaggi() {
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", "messaggi.json?t=" + new Date().getTime(), true);
+        xhr.timeout = 10000;
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState !== 4 || xhr.status !== 200) { return; }
+          var box = document.getElementById("promemoria");
+          try {
+            var dati = JSON.parse(xhr.responseText);
+            var lista = (dati && dati.messaggi) ? dati.messaggi : [];
+            var html = "";
+            var i;
+            for (i = 0; i < lista.length; i++) {
+              var m = lista[i];
+              var testo = (typeof m === "string") ? m : (m && m.testo);
+              var scadenza = (typeof m === "string") ? null : (m && m.scadenza);
+              if (testo && !scadenzaPassata(scadenza)) {
+                html += "<li>" + escapeHtml(testo) + "</li>";
+              }
+            }
+            if (html) {
+              box.innerHTML = '<p class="promemoria-titolo">Promemoria</p><ul>' + html + "</ul>";
+              box.className = "promemoria visibile";
+            } else {
+              box.innerHTML = "";
+              box.className = "promemoria";
+            }
+          } catch (e) { /* messaggi.json non valido: nessun riquadro */ }
+        };
+        xhr.send();
+      }
+
       aggiornaOrologio();
       setInterval(aggiornaOrologio, 1000);
+      setInterval(controllaVersione, 5 * 60 * 1000);
+      caricaMessaggi();
+      setInterval(caricaMessaggi, 5 * 60 * 1000);
     </script>
   </body>
 </html>
