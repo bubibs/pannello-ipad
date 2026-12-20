@@ -142,7 +142,7 @@
       .meteo-scaduto { font-size: 18px; margin: 4px 0; color: #e2e8f0; }
 
       .aiuto {
-        z-index: 45;
+        z-index: 100;
         display: none;
         position: fixed; top: 0; right: 0; bottom: 0; left: 0;
         background: rgba(8,12,24,0.82);
@@ -427,6 +427,9 @@
       document.getElementById("btnChiudi").onclick = function () {
         document.getElementById("aiuto").className = "aiuto";
       };
+      document.getElementById("aiuto").onclick = function (ev) {
+        if ((ev && ev.target) === this) { this.className = "aiuto"; }
+      };
 
 
       /* Effetti meteo animati leggeri su canvas, sopra lo sfondo e sotto i testi. */
@@ -591,7 +594,7 @@
       /* Banner aggiornamento: controlla version.json ogni 5 minuti.
          Mai ricaricare da solo: ricarica solo se Fabio tocca il banner.
          A ogni futuro aggiornamento bumpare VERSIONE_PANNELLO e version.json. */
-      var VERSIONE_PANNELLO = "2026-12-20-3";
+      var VERSIONE_PANNELLO = "2026-12-20-4";
       var nuovaVersione = null;
 
       function controllaVersione() {
