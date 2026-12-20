@@ -222,7 +222,7 @@
         </ol>
 
         <h3>Buono a sapersi</h3>
-        <p>Orologio e data si aggiornano da soli e non dipendono da servizi esterni. Il meteo è quello di Azzano Mella rilevato <b>venerdì 18 dicembre 2026 alle 17:44</b>, con le previsioni dei giorni seguenti: quando le previsioni finiscono, il pannello te lo dice e basta chiedere a Dex di aggiornarle.</p>
+        <p>Orologio e data si aggiornano da soli. Il meteo di Azzano Mella si aggiorna da solo ogni 30 minuti da Open-Meteo (serve la connessione Wi-Fi): temperatura attuale, umidità, vento, tramonto e previsioni dei 4 giorni seguenti. Se la connessione manca, il pannello lo dice e riprova da solo dopo 10 minuti; orologio e data continuano a funzionare.</p>
         <p>Foto di sfondo: il Castello di Brescia al crepuscolo.</p>
 
         <button class="btn-chiudi" id="btnChiudi" type="button">Chiudi</button>
@@ -236,16 +236,6 @@
       var MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
                   "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
 
-      /* Previsioni Azzano Mella rilevate il 18 dicembre 2026 alle 17:44 (weather.com).
-         data = AAAAMMGG, per confrontarla con il giorno corrente. */
-      var PREVISIONI = [
-        { data: 20261218, cond: "Nuvoloso, pioggia in serata", ora: 7, max: null, min: 6, pioggia: 100, dettaglio: "Umidità 100% · vento NNE 6 km/h · tramonto 16:37" },
-        { data: 20261219, cond: "Pioggia", ora: null, max: 10, min: 9, pioggia: 90, dettaglio: "" },
-        { data: 20261220, cond: "Rovesci", ora: null, max: 12, min: 7, pioggia: 50, dettaglio: "" },
-        { data: 20261221, cond: "Nuvole al mattino, sole poi", ora: null, max: 10, min: 3, pioggia: 20, dettaglio: "" },
-        { data: 20261222, cond: "Molto nuvoloso", ora: null, max: 9, min: 3, pioggia: 20, dettaglio: "" },
-        { data: 20261223, cond: "Parzialmente nuvoloso", ora: null, max: 10, min: 1, pioggia: 10, dettaglio: "" }
-      ];
 
       function dueCifre(n) { return (n < 10 ? "0" : "") + n; }
 
@@ -273,64 +263,115 @@
           document.getElementById("data").innerHTML =
             "<b>" + GIORNI[adesso.getDay()] + "</b> " + adesso.getDate() + " " +
             MESI[adesso.getMonth()] + " " + adesso.getFullYear();
-          mostraMeteo(adesso);
+          caricaMeteo();
         }
       }
 
-      function nomeGiorno(dataNum) {
-        var anno = Math.floor(dataNum / 10000);
-        var mese = Math.floor(dataNum / 100) % 100;
-        var giorno = dataNum % 100;
-        var d = new Date(anno, mese - 1, giorno);
-        return GIORNI_BREVI[d.getDay()] + " " + giorno;
+      /* Meteo live da Open-Meteo (Azzano Mella), aggiornato ogni 30 minuti.
+         XMLHttpRequest e sintassi ES5 per Safari iOS 12. */
+      var URL_METEO = "https://api.open-meteo.com/v1/forecast?latitude=45.458&longitude=10.135" +
+        "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunset" +
+        "&timezone=Europe%2FRome&forecast_days=6";
+      var timerMeteo = null;
+      var meteoCaricato = false;
+
+      function descrizioneMeteo(codice) {
+        var descrizioni = {
+          0: "Sereno", 1: "Poco nuvoloso", 2: "Parzialmente nuvoloso", 3: "Nuvoloso",
+          45: "Nebbia", 48: "Nebbia con brina",
+          51: "Pioviggine leggera", 53: "Pioviggine", 55: "Pioviggine intensa",
+          56: "Pioviggine gelata", 57: "Pioviggine gelata",
+          61: "Pioggia leggera", 63: "Pioggia", 65: "Pioggia forte",
+          66: "Pioggia gelata", 67: "Pioggia gelata",
+          71: "Neve leggera", 73: "Neve", 75: "Neve forte", 77: "Granuli di neve",
+          80: "Rovesci leggeri", 81: "Rovesci", 82: "Rovesci forti",
+          85: "Rovesci di neve", 86: "Rovesci di neve forti",
+          95: "Temporale", 96: "Temporale con grandine", 99: "Temporale con grandine forte"
+        };
+        return descrizioni[codice] || "Meteo variabile";
       }
 
-      function mostraMeteo(adesso) {
-        var oggiNum = adesso.getFullYear() * 10000 + (adesso.getMonth() + 1) * 100 + adesso.getDate();
-        var box = document.getElementById("meteo");
-        var i, inizio = -1;
-        for (i = 0; i < PREVISIONI.length; i++) {
-          if (PREVISIONI[i].data >= oggiNum) { inizio = i; break; }
-        }
-        if (inizio === -1) {
-          box.innerHTML =
-            '<p class="meteo-etichetta">Meteo · Azzano Mella</p>' +
-            '<p class="meteo-scaduto">Le previsioni caricate sono finite. Chiedi a Dex di aggiornarle: orologio e data continuano a funzionare.</p>' +
-            '<p class="meteo-nota">Ultimo aggiornamento: venerdì 18 dicembre 2026, 17:44 · <a href="https://weather.com/it/lombardia/city/azzano-mella/tenday">weather.com</a> · Foto: <a href="https://www.bresciatour.it/">Castello di Brescia</a></p>';
-          return;
-        }
-        var p = PREVISIONI[inizio];
-        var eOggi = (p.data === oggiNum);
-        var tempGrande, condTesto = p.cond;
-        if (eOggi && p.ora !== null) {
-          tempGrande = p.ora + "&deg;";
-          condTesto = p.cond + (p.dettaglio ? "<br>" + p.dettaglio : "");
-        } else if (p.max !== null) {
-          tempGrande = p.max + "&deg; <small>/ " + p.min + "&deg;</small>";
-        } else {
-          tempGrande = p.min + "&deg;";
-        }
+      function nomeGiornoIso(dataIso) {
+        var parti = dataIso.split("-");
+        var d = new Date(parseInt(parti[0], 10), parseInt(parti[1], 10) - 1, parseInt(parti[2], 10));
+        return GIORNI_BREVI[d.getDay()] + " " + parseInt(parti[2], 10);
+      }
+
+      function programmaMeteo(minuti) {
+        if (timerMeteo !== null) { clearTimeout(timerMeteo); }
+        timerMeteo = setTimeout(caricaMeteo, minuti * 60 * 1000);
+      }
+
+      function meteoNonDisponibile() {
+        document.getElementById("meteo").innerHTML =
+          '<p class="meteo-etichetta">Meteo · Azzano Mella</p>' +
+          '<p class="meteo-scaduto">Meteo non disponibile al momento (controlla la connessione Wi-Fi). Riprovo da solo tra 10 minuti: orologio e data continuano a funzionare.</p>' +
+          '<p class="meteo-nota">Fonte: <a href="https://open-meteo.com/">Open-Meteo</a> · Foto: <a href="https://www.bresciatour.it/">Castello di Brescia</a></p>';
+        programmaMeteo(10);
+      }
+
+      function mostraMeteo(dati) {
+        var adesso = new Date();
+        var corrente = dati.current;
+        var giornaliero = dati.daily;
+        var tramonto = giornaliero.sunset && giornaliero.sunset[0] ?
+          giornaliero.sunset[0].substring(11, 16) : "--:--";
+        var dettaglio = "Umidità " + Math.round(corrente.relative_humidity_2m) + "%" +
+          " · vento " + Math.round(corrente.wind_speed_10m) + " km/h" +
+          " · tramonto " + tramonto;
         var html = '<div class="meteo-riga">' +
           '<div class="meteo-oggi">' +
-            '<p class="meteo-etichetta">Meteo · Azzano Mella · ' + (eOggi ? (p.ora !== null ? "adesso" : "oggi · previsione") : nomeGiorno(p.data) + " · previsione") + '</p>' +
-            '<p class="meteo-temp">' + tempGrande + '</p>' +
-            '<p class="meteo-cond">' + condTesto + '</p>' +
+            '<p class="meteo-etichetta">Meteo · Azzano Mella · adesso</p>' +
+            '<p class="meteo-temp">' + Math.round(corrente.temperature_2m) + "&deg;</p>" +
+            '<p class="meteo-cond">' + descrizioneMeteo(corrente.weather_code) +
+              "<br>" + dettaglio + "</p>" +
           '</div><div class="giorni">';
-        var mostrati = 0;
-        for (i = inizio + 1; i < PREVISIONI.length && mostrati < 4; i++) {
-          var g = PREVISIONI[i];
+        var i;
+        for (i = 1; i < giornaliero.time.length && i <= 4; i++) {
+          var pioggia = giornaliero.precipitation_probability_max[i];
           html += '<div class="giorno">' +
-            '<p class="nome">' + nomeGiorno(g.data) + '</p>' +
-            '<p class="cond">' + g.cond + '</p>' +
-            '<p class="temp">' + (g.max !== null ? g.max + "&deg;" : "—") +
-              ' <span>/ ' + g.min + '&deg;</span></p>' +
-            '<p class="pioggia">Pioggia ' + g.pioggia + '%</p>' +
+            '<p class="nome">' + nomeGiornoIso(giornaliero.time[i]) + '</p>' +
+            '<p class="cond">' + descrizioneMeteo(giornaliero.weather_code[i]) + '</p>' +
+            '<p class="temp">' + Math.round(giornaliero.temperature_2m_max[i]) + "&deg;" +
+              ' <span>/ ' + Math.round(giornaliero.temperature_2m_min[i]) + "&deg;</span></p>" +
+            '<p class="pioggia">Pioggia ' + (pioggia === null || pioggia === undefined ? "—" : pioggia + "%") + '</p>' +
           '</div>';
-          mostrati++;
         }
         html += '</div></div>' +
-          '<p class="meteo-nota">Aggiornato venerdì 18 dicembre 2026 alle 17:44 · <a href="https://weather.com/it/lombardia/city/azzano-mella/tenday">weather.com</a> · Foto: <a href="https://www.bresciatour.it/">Castello di Brescia</a></p>';
-        box.innerHTML = html;
+          '<p class="meteo-nota">Aggiornato alle ' + dueCifre(adesso.getHours()) + ":" +
+          dueCifre(adesso.getMinutes()) +
+          ' · <a href="https://open-meteo.com/">Open-Meteo</a> · Foto: <a href="https://www.bresciatour.it/">Castello di Brescia</a></p>';
+        document.getElementById("meteo").innerHTML = html;
+        meteoCaricato = true;
+        programmaMeteo(30);
+      }
+
+      function caricaMeteo() {
+        if (!meteoCaricato) {
+          document.getElementById("meteo").innerHTML =
+            '<p class="meteo-etichetta">Meteo · Azzano Mella</p>' +
+            '<p class="meteo-scaduto">Carico il meteo…</p>';
+        }
+        var xhr = new XMLHttpRequest();
+        xhr.open("GET", URL_METEO, true);
+        xhr.timeout = 15000;
+        xhr.onreadystatechange = function () {
+          if (xhr.readyState !== 4) { return; }
+          if (xhr.status === 200) {
+            try {
+              var dati = JSON.parse(xhr.responseText);
+              if (dati && dati.current && dati.daily && dati.daily.time) {
+                mostraMeteo(dati);
+                return;
+              }
+            } catch (e) { /* risposta non valida: fallback sotto */ }
+          }
+          meteoNonDisponibile();
+        };
+        xhr.onerror = function () { meteoNonDisponibile(); };
+        xhr.ontimeout = function () { meteoNonDisponibile(); };
+        xhr.send();
       }
 
       document.getElementById("btnAiuto").onclick = function () {
