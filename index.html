@@ -34,7 +34,7 @@
         background: linear-gradient(to bottom, rgba(15,23,42,0.55) 0%, rgba(15,23,42,0.10) 38%, rgba(15,23,42,0.25) 62%, rgba(15,23,42,0.88) 100%);
       }
       .pagina {
-        position: relative;
+        position: relative; z-index: 2;
         height: 100%;
         display: -webkit-flex; display: flex;
         -webkit-flex-direction: column; flex-direction: column;
@@ -199,11 +199,16 @@
       }
       .promemoria ul { margin: 0; padding: 0; list-style: none; }
       .promemoria li { color: #ffffff; font-size: 21px; line-height: 1.35; padding: 3px 0; }
+      #effettiMeteo {
+        position: fixed; top: 0; left: 0; z-index: 1;
+        pointer-events: none;
+      }
     </style>
   </head>
   <body>
     <div class="sfondo" role="img" aria-label="Il Castello di Brescia illuminato al crepuscolo"></div>
     <div class="velo"></div>
+    <canvas id="effettiMeteo"></canvas>
 
     <div class="banner-aggiornamento" id="bannerAggiornamento">Nuova versione disponibile &middot; Tocca per aggiornare</div>
 
@@ -292,7 +297,7 @@
       /* Meteo live da Open-Meteo (Azzano Mella), aggiornato ogni 30 minuti.
          XMLHttpRequest e sintassi ES5 per Safari iOS 12. */
       var URL_METEO = "https://api.open-meteo.com/v1/forecast?latitude=45.458&longitude=10.135" +
-        "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m" +
+        "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunset" +
         "&timezone=Europe%2FRome&forecast_days=6";
       var timerMeteo = null;
@@ -366,6 +371,7 @@
           ' · <a href="https://open-meteo.com/">Open-Meteo</a> · Foto: <a href="https://www.bresciatour.it/">Castello di Brescia</a></p>';
         document.getElementById("meteo").innerHTML = html;
         meteoCaricato = true;
+        avviaEffetti(corrente.weather_code, corrente.is_day);
         programmaMeteo(30);
       }
 
@@ -403,10 +409,170 @@
         document.getElementById("aiuto").className = "aiuto";
       };
 
+
+      /* Effetti meteo animati leggeri su canvas, sopra lo sfondo e sotto i testi. */
+      var canvasEffetti = document.getElementById("effettiMeteo");
+      var ctxEffetti = canvasEffetti.getContext ? canvasEffetti.getContext("2d") : null;
+      var tipoEffetto = "nessuno";
+      var particelle = [];
+      var animazioneAttiva = false;
+      var ultimoFrame = 0;
+      var prossimoLampo = 0;
+      var alfaLampo = 0;
+      var movimentoRidotto = !!(window.matchMedia &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+      var richiediFrame = window.requestAnimationFrame ||
+        window.webkitRequestAnimationFrame ||
+        function (cb) { return setTimeout(function () { cb(new Date().getTime()); }, 50); };
+
+      function ridimensionaCanvas() {
+        canvasEffetti.width = window.innerWidth;
+        canvasEffetti.height = window.innerHeight;
+        creaParticelle();
+      }
+
+      function creaParticelle() {
+        particelle = [];
+        var w = canvasEffetti.width, h = canvasEffetti.height, i, n = 0;
+        if (tipoEffetto === "pioggia-leggera") { n = 45; }
+        else if (tipoEffetto === "pioggia" || tipoEffetto === "temporale") { n = 90; }
+        else if (tipoEffetto === "neve") { n = 60; }
+        else if (tipoEffetto === "stelle") { n = 70; }
+        else if (tipoEffetto === "nuvole") { n = 6; }
+        else if (tipoEffetto === "nebbia") { n = 4; }
+        for (i = 0; i < n; i++) {
+          particelle.push({
+            x: Math.random() * w, y: Math.random() * h,
+            v: 0.5 + Math.random(), r: 1 + Math.random() * 2.2,
+            fase: Math.random() * 6.28, larghezza: 180 + Math.random() * 260
+          });
+        }
+      }
+
+      function tipoDaCodice(codice, isDay) {
+        if (codice === 51 || codice === 53 || codice === 55 ||
+            codice === 56 || codice === 57) { return "pioggia-leggera"; }
+        if (codice === 61 || codice === 63 || codice === 65 || codice === 66 ||
+            codice === 67 || codice === 80 || codice === 81 || codice === 82) { return "pioggia"; }
+        if (codice === 71 || codice === 73 || codice === 75 || codice === 77 ||
+            codice === 85 || codice === 86) { return "neve"; }
+        if (codice === 45 || codice === 48) { return "nebbia"; }
+        if (codice === 95 || codice === 96 || codice === 99) { return "temporale"; }
+        if (codice === 0 || codice === 1) { return isDay ? "sole" : "stelle"; }
+        return "nuvole";
+      }
+
+      function avviaEffetti(codice, isDay) {
+        if (!ctxEffetti) { return; }
+        var nuovoTipo = tipoDaCodice(codice, isDay);
+        if (nuovoTipo !== tipoEffetto) {
+          tipoEffetto = nuovoTipo;
+          creaParticelle();
+          prossimoLampo = new Date().getTime() + 4000 + Math.random() * 7000;
+        }
+        if (movimentoRidotto) { disegnaEffetti(new Date().getTime(), true); return; }
+        if (!animazioneAttiva) {
+          animazioneAttiva = true;
+          richiediFrame(cicloEffetti);
+        }
+      }
+
+      function cicloEffetti(ora) {
+        if (document.hidden) { richiediFrame(cicloEffetti); return; }
+        if (ora - ultimoFrame >= 33) {
+          ultimoFrame = ora;
+          disegnaEffetti(ora, false);
+        }
+        richiediFrame(cicloEffetti);
+      }
+
+      function disegnaEffetti(ora, statico) {
+        var w = canvasEffetti.width, h = canvasEffetti.height;
+        var ctx = ctxEffetti, i, p;
+        ctx.clearRect(0, 0, w, h);
+        if (tipoEffetto === "sole") {
+          var pulsazione = statico ? 0 : Math.sin(ora / 2400) * 0.03;
+          var gradiente = ctx.createRadialGradient(w * 0.82, h * 0.14, 10, w * 0.82, h * 0.14, w * 0.45);
+          gradiente.addColorStop(0, "rgba(255,214,120," + (0.34 + pulsazione) + ")");
+          gradiente.addColorStop(1, "rgba(255,214,120,0)");
+          ctx.fillStyle = gradiente;
+          ctx.fillRect(0, 0, w, h);
+          return;
+        }
+        if (tipoEffetto === "temporale" && !statico) {
+          if (ora >= prossimoLampo) {
+            alfaLampo = 0.14;
+            prossimoLampo = ora + 5000 + Math.random() * 9000;
+          }
+          if (alfaLampo > 0.005) {
+            ctx.fillStyle = "rgba(255,255,240," + alfaLampo + ")";
+            ctx.fillRect(0, 0, w, h);
+            alfaLampo *= 0.72;
+          }
+        }
+        for (i = 0; i < particelle.length; i++) {
+          p = particelle[i];
+          if (tipoEffetto === "pioggia" || tipoEffetto === "pioggia-leggera" ||
+              tipoEffetto === "temporale") {
+            ctx.strokeStyle = "rgba(190,220,255,0.45)";
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            ctx.moveTo(p.x, p.y);
+            ctx.lineTo(p.x - 3, p.y + 14 + p.v * 8);
+            ctx.stroke();
+            if (!statico) {
+              p.y += 9 + p.v * 10; p.x -= 1.2;
+              if (p.y > h) { p.y = -20; p.x = Math.random() * (w + 60); }
+            }
+          } else if (tipoEffetto === "neve") {
+            ctx.fillStyle = "rgba(255,255,255,0.85)";
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.r, 0, 6.29);
+            ctx.fill();
+            if (!statico) {
+              p.y += 0.5 + p.v * 0.9;
+              p.x += Math.sin(ora / 900 + p.fase) * 0.45;
+              if (p.y > h + 4) { p.y = -4; p.x = Math.random() * w; }
+            }
+          } else if (tipoEffetto === "stelle") {
+            var alfa = statico ? 0.55 : 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(ora / 800 + p.fase));
+            ctx.fillStyle = "rgba(255,244,200," + alfa + ")";
+            ctx.beginPath();
+            ctx.arc(p.x, p.y * 0.62, p.r * 0.7, 0, 6.29);
+            ctx.fill();
+          } else if (tipoEffetto === "nuvole") {
+            ctx.fillStyle = "rgba(255,255,255,0.10)";
+            ctx.beginPath();
+            ctx.arc(p.x, p.y * 0.42, p.larghezza * 0.32, 0, 6.29);
+            ctx.arc(p.x + p.larghezza * 0.3, p.y * 0.42 + 8, p.larghezza * 0.24, 0, 6.29);
+            ctx.arc(p.x - p.larghezza * 0.3, p.y * 0.42 + 10, p.larghezza * 0.22, 0, 6.29);
+            ctx.fill();
+            if (!statico) {
+              p.x += 0.14 + p.v * 0.16;
+              if (p.x - p.larghezza > w) { p.x = -p.larghezza; }
+            }
+          } else if (tipoEffetto === "nebbia") {
+            var bandaY = h * (0.22 + i * 0.19) + (statico ? 0 : Math.sin(ora / 5200 + p.fase) * 14);
+            var velo = ctx.createLinearGradient(0, bandaY - 55, 0, bandaY + 55);
+            velo.addColorStop(0, "rgba(235,240,245,0)");
+            velo.addColorStop(0.5, "rgba(235,240,245,0.20)");
+            velo.addColorStop(1, "rgba(235,240,245,0)");
+            ctx.fillStyle = velo;
+            ctx.fillRect(0, bandaY - 55, w, 110);
+          }
+        }
+      }
+
+      if (window.addEventListener) {
+        window.addEventListener("resize", ridimensionaCanvas, false);
+        window.addEventListener("orientationchange", ridimensionaCanvas, false);
+      }
+      ridimensionaCanvas();
+
       /* Banner aggiornamento: controlla version.json ogni 5 minuti.
          Mai ricaricare da solo: ricarica solo se Fabio tocca il banner.
          A ogni futuro aggiornamento bumpare VERSIONE_PANNELLO e version.json. */
-      var VERSIONE_PANNELLO = "2026-12-20-1";
+      var VERSIONE_PANNELLO = "2026-12-20-2";
       var nuovaVersione = null;
 
       function controllaVersione() {
